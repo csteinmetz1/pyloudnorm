@@ -64,6 +64,20 @@ lra = meter.loudness_range(data) # measure loudness range
 print(f"Loudness Range: {lra:.1f} LU")
 ```
 
+### Streaming loudness
+Measure a signal that arrives in chunks, such as live or generated audio, with the momentary (400 ms), short-term (3 s) and integrated loudness of [EBU Tech 3341](https://tech.ebu.ch/docs/tech/tech3341.pdf).
+Chunks can have any length; the readings cover the signal up to the last sample pushed.
+```python
+import pyloudnorm as pyln
+
+meter = pyln.Meter(rate) # create BS.1770 meter
+stream = meter.stream(channels=1) # stateful meter using the same filters and block size
+
+for chunk in chunks: # each chunk has shape (samples,) or (samples, channels)
+    stream.push(chunk)
+    print(stream.momentary, stream.short_term, stream.integrated, stream.relative_threshold)
+```
+
 ### Advanced operation
 A number of alternate weighting filters are available, as well as the ability to adjust the analysis block size. 
 Examples are shown below.

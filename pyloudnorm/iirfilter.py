@@ -154,20 +154,29 @@ class IIRfilter(object):
 
         return np.array([b0, b1, b2])/a0, np.array([a0, a1, a2])/a0
 
-    def apply_filter(self, data):
+    def apply_filter(self, data, zi=None):
         """ Apply the IIR filter to an input signal.
 
         Params
         -------
         data : ndarrary
             Input audio data.
+        zi : ndarray, optional
+            Filter state, shape (2,), from the previous call on the same signal,
+            to filter a signal in chunks (see scipy.signal.lfilter). Pass zeros
+            for the first chunk.
 
         Returns
         -------
         filtered_signal : ndarray
             Filtered input audio.
+        zf : ndarray
+            Filter state after the last sample. Returned only when zi is given.
         """
-        return self.passband_gain * scipy.signal.lfilter(self.b, self.a, data)
+        if zi is None:
+            return self.passband_gain * scipy.signal.lfilter(self.b, self.a, data)
+        filtered_signal, zf = scipy.signal.lfilter(self.b, self.a, data, zi=zi)
+        return self.passband_gain * filtered_signal, zf
 
     @property
     def a(self):

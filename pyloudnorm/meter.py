@@ -1,3 +1,4 @@
+import collections
 import warnings
 import numpy as np
 from . import util
@@ -5,6 +6,7 @@ from .iirfilter import IIRfilter
 
 CHANNEL_GAINS = np.array([1.0, 1.0, 1.0, 1.41, 1.41]) # [Left, Right, Center, Left surround, Right surround]
 ABSOLUTE_THRESHOLD = -70.0 # -70 LKFS = absolute loudness threshold
+SHORT_TERM_WINDOW = 3.0 # short-term loudness window in seconds (EBU Tech 3341)
 
 
 def block_loudness(z):
@@ -136,6 +138,26 @@ class Meter(object):
         LUFS, _ = gated_loudness(z)
         return LUFS
 
+    def stream(self, channels=1):
+        """ Start measuring the loudness of a signal that arrives in chunks.
+
+        Uses the meter's weighting filters, block size and overlap. The step
+        between blocks must be a whole number of samples that divides the
+        block size and the 3 s short-term window, as the defaults do at
+        sampling rates that are multiples of 10 Hz.
+
+        Params
+        -------
+        channels : int
+            Number of channels of the signal, up to 5.
+
+        Returns
+        -------
+        stream : LoudnessStream
+            Stateful meter; call push() with each chunk and read its loudness properties.
+        """
+        return LoudnessStream(self, channels)
+
     def loudness_range(self, data):
         """ Measure the loudness range of a signal.
 
@@ -249,3 +271,102 @@ class Meter(object):
             pass
         else:
             raise ValueError("Invalid filter class:", self._filter_class)
+
+
+class LoudnessStream(object):
+    """ Loudness of a signal that arrives in chunks, created by Meter.stream().
+
+    The readings follow EBU Tech 3341. momentary and short_term cover the
+    last block_size (400 ms by default) and the last 3 s of the signal up to
+    its last pushed sample, counting the time before the first push as
+    silence. integrated and relative_threshold gate the complete blocks
+    pushed so far, which are the blocks integrated_loudness() measures on
+    the whole signal.
+
+    Weighting filters keep their state between pushes, so any chunking gives
+    the same filtered signal. The stream keeps the sum of squares of each
+    step (100 ms by default) between overlapping blocks: a block is the sum
+    of its steps, and the integrated loudness keeps one value per step and
+    channel.
+    """
+
+    def __init__(self, meter, channels):
+        step = meter.block_size * (1.0 - meter.overlap)
+        counts = np.array([meter.rate * step, meter.block_size / step, SHORT_TERM_WINDOW / step])
+        if not np.allclose(counts, np.round(counts)):
+            raise ValueError("Streaming needs a step between blocks that is a whole number of samples "
+                             "and divides the block size and the 3 s short-term window.")
+        self._step_samples, self._block_steps, self._short_term_steps = np.round(counts).astype(int).tolist()
+        self._filters = list(meter._filters.values())
+        self._zi = np.zeros((len(self._filters), channels, 2))
+        self._channels = channels
+        # squared filtered samples of the incomplete step, and of the last complete steps
+        self._partial = np.zeros((0, channels))
+        self._recent = collections.deque(maxlen=max(self._block_steps, self._short_term_steps))
+        # sum of squares per complete step and channel
+        self._step_energy = np.zeros((0, channels))
+
+    def push(self, chunk):
+        """ Measure the next chunk of the signal.
+
+        Params
+        -------
+        chunk : ndarray
+            Audio data of any length, shape (samples, ch) or (samples,) for mono audio.
+        """
+        data = np.reshape(chunk, (len(chunk), -1))
+        if data.shape[1] != self._channels:
+            raise ValueError(f"Expected {self._channels} channels, got {data.shape[1]}.")
+        filtered = np.empty(data.shape)
+        for ch in range(self._channels):
+            x = data[:, ch]
+            for k, filter_stage in enumerate(self._filters):
+                x, self._zi[k, ch] = filter_stage.apply_filter(x, zi=self._zi[k, ch])
+            filtered[:, ch] = x
+        squares = np.concatenate([self._partial, np.square(filtered)])
+        num_steps = len(squares) // self._step_samples
+        complete = squares[:num_steps * self._step_samples].reshape(num_steps, self._step_samples, self._channels)
+        self._partial = squares[num_steps * self._step_samples:]
+        if num_steps:
+            self._recent.extend(complete)
+            self._step_energy = np.concatenate([self._step_energy, complete.sum(axis=1)])
+
+    @property
+    def momentary(self):
+        """ Loudness in dB LUFS over the last block_size seconds (400 ms by default). """
+        return self._window_loudness(self._block_steps)
+
+    @property
+    def short_term(self):
+        """ Loudness in dB LUFS over the last 3 s. """
+        return self._window_loudness(self._short_term_steps)
+
+    @property
+    def integrated(self):
+        """ Gated loudness in dB LUFS of the signal pushed so far, -inf before any block passes the gates. """
+        return gated_loudness(self._block_energies())[0]
+
+    @property
+    def relative_threshold(self):
+        """ Relative gating threshold in dB LUFS, NaN before any block passes the absolute threshold. """
+        return gated_loudness(self._block_energies())[1]
+
+    def _window_loudness(self, steps):
+        """ Loudness of the last `steps` steps of samples, ending at the last pushed sample.
+
+        The window holds the incomplete step, the last steps - 1 complete
+        steps and the end of the complete step before them.
+        """
+        num_partial = len(self._partial)
+        total = self._partial.sum(axis=0) + self._step_energy[max(0, len(self._step_energy) - (steps - 1)):].sum(axis=0)
+        if len(self._recent) >= steps:
+            total = total + self._recent[-steps][num_partial:].sum(axis=0)
+        return block_loudness((total / (steps * self._step_samples))[:, None])[0]
+
+    def _block_energies(self):
+        """ Mean square per channel of each complete block, shape (channels, blocks). """
+        if len(self._step_energy) < self._block_steps:
+            return np.zeros((self._channels, 0))
+        num_blocks = len(self._step_energy) - self._block_steps + 1
+        z = sum(self._step_energy[k:k + num_blocks] for k in range(self._block_steps))
+        return z.T / (self._block_steps * self._step_samples)
