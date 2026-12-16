@@ -84,6 +84,13 @@ class IIRfilter(object):
         a : ndarray
             Denominator filter coefficients stored as [a0, a1, a2]
         """
+        if self.rate <= 0:
+            raise ValueError("Sample rate must be positive.")
+        if self.fc <= 0 or self.fc >= self.rate / 2.0:
+            raise ValueError(
+                "Filter center frequency must be between 0 and Nyquist (rate / 2)."
+            )
+
         A  = 10**(self.G/40.0)
         w0 = 2.0 * np.pi * (self.fc / self.rate)
         alpha = np.sin(w0) / (2.0 * self.Q)
