@@ -30,6 +30,22 @@ meter = pyln.Meter(rate) # create BS.1770 meter
 loudness = meter.integrated_loudness(data) # measure loudness
 ```
 
+### Multichannel audio
+`pyloudnorm` accepts 1D mono arrays `(samples,)` and 2D multichannel arrays `(samples, channels)` with up to 5 channels. Per ITU-R BS.1770-4, channels must follow the layout `[Left, Right, Center, Left surround, Right surround]`, where the two surround channels receive a `1.41` (+1.5 dB) weighting. The Low Frequency Effects (LFE) channel is excluded from loudness measurement by the standard, so callers must remove the LFE channel before passing 5.1 (6-channel) audio to `Meter` (channel index varies by container format, so `pyloudnorm` cannot infer which channel is LFE).
+
+```python
+import numpy as np
+import soundfile as sf
+import pyloudnorm as pyln
+
+# Example for standard SMPTE/WAV 5.1 layout: [L, R, C, LFE, Ls, Rs]
+data, rate = sf.read("surround_5_1.wav")
+data_no_lfe = np.delete(data, 3, axis=1)  # drop LFE -> [L, R, C, Ls, Rs]
+
+meter = pyln.Meter(rate)
+loudness = meter.integrated_loudness(data_no_lfe)
+```
+
 ### Loudness normalize and peak normalize audio files
 Methods are included to normalize audio files to desired peak values or desired loudness.
 ```python
