@@ -21,6 +21,16 @@ class Meter(object):
         - 'DeMan'
     block_size : float
         Gating block size in seconds.
+    overlap : float
+        Overlap between adjacent gating blocks as a fraction in [0, 1).
+
+    Notes
+    -----
+    Input audio must have shape ``(samples,)`` for mono or ``(samples, ch)``
+    for multichannel audio with up to 5 channels ordered as
+    ``[Left, Right, Center, Left surround, Right surround]``. Per ITU-R
+    BS.1770-4, the LFE channel is excluded from loudness measurement and must
+    be removed by the caller before passing 5.1 audio to ``Meter``.
     """
 
     def __init__(self, rate, filter_class="K-weighting", block_size=0.400, overlap=0.75):
@@ -39,7 +49,8 @@ class Meter(object):
 
         Input data must have shape (samples, ch) or (samples,) for mono audio.
         Supports up to 5 channels and follows the channel ordering:
-        [Left, Right, Center, Left surround, Right surround]
+        [Left, Right, Center, Left surround, Right surround]. The LFE channel
+        is excluded by ITU-R BS.1770-4 and must be removed beforehand.
 
         Params
         -------
@@ -120,7 +131,8 @@ class Meter(object):
 
         Input data must have shape (samples, ch) or (samples,) for mono audio.
         Supports up to 5 channels and follows the channel ordering:
-        [Left, Right, Center, Left surround, Right surround]
+        [Left, Right, Center, Left surround, Right surround]. The LFE channel
+        is excluded by ITU-R BS.1770-4 and must be removed beforehand.
 
         Params
         -------
