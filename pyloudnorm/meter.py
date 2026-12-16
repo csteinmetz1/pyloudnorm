@@ -198,6 +198,16 @@ class Meter(object):
         return new_audio_data
 
     @property
+    def rate(self):
+        return self._rate
+
+    @rate.setter
+    def rate(self, value):
+        if value < 8000:
+            raise ValueError("Sample rate must be at least 8000 Hz.")
+        self._rate = value
+
+    @property
     def filter_class(self):
         return self._filter_class
 

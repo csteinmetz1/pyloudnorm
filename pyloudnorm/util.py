@@ -29,6 +29,9 @@ def valid_audio(data, rate, block_size):
     if data.ndim == 2 and data.shape[1] > 5:
         raise ValueError("Audio must have five channels or less.")
 
+    if rate < 8000:
+        raise ValueError("Sample rate must be at least 8000 Hz.")
+
     if data.shape[0] < block_size * rate:
         raise ValueError("Audio must have length greater than the block size.")
     
