@@ -203,25 +203,26 @@ class Meter(object):
 
     @filter_class.setter
     def filter_class(self, value):
-        self._filters = {} # reset (clear) filters
-        self._filter_class = value
-        if   self._filter_class == "K-weighting":
-            self._filters['high_shelf'] = IIRfilter(4.0, 1/np.sqrt(2), 1500.0, self.rate, 'high_shelf')
-            self._filters['high_pass'] = IIRfilter(0.0, 0.5, 38.0, self.rate, 'high_pass')
-        elif self._filter_class == "Fenton/Lee 1":
-            self._filters['high_shelf'] = IIRfilter(5.0, 1/np.sqrt(2), 1500.0, self.rate, 'high_shelf')
-            self._filters['high_pass'] = IIRfilter(0.0, 0.5, 130.0, self.rate, 'high_pass')
-            self._filters['peaking'] = IIRfilter(0.0, 1/np.sqrt(2), 500.0, self.rate, 'peaking')
-        elif self._filter_class == "Fenton/Lee 2": # not yet implemented
-            self._filters['high_self'] = IIRfilter(4.0, 1/np.sqrt(2), 1500.0, self.rate, 'high_shelf')
-            self._filters['high_pass'] = IIRfilter(0.0, 0.5, 38.0, self.rate, 'high_pass')
-        elif self._filter_class == "Dash et al.":
-            self._filters['high_pass'] = IIRfilter(0.0, 0.375, 149.0, self.rate, 'high_pass')
-            self._filters['peaking'] = IIRfilter(-2.93820927, 1.68878655, 1000.0, self.rate, 'peaking')
-        elif self._filter_class == "DeMan":
-            self._filters['high_shelf_DeMan'] = IIRfilter(3.99984385397, 0.7071752369554193, 1681.9744509555319, self.rate, 'high_shelf_DeMan')
-            self._filters['high_pass_DeMan'] = IIRfilter(0.0, 0.5003270373253953, 38.13547087613982, self.rate, 'high_pass_DeMan')
-        elif self._filter_class == "custom":
+        filters = {}
+        if   value == "K-weighting":
+            filters['high_shelf'] = IIRfilter(4.0, 1/np.sqrt(2), 1500.0, self.rate, 'high_shelf')
+            filters['high_pass'] = IIRfilter(0.0, 0.5, 38.0, self.rate, 'high_pass')
+        elif value == "Fenton/Lee 1":
+            filters['high_shelf'] = IIRfilter(5.0, 1/np.sqrt(2), 1500.0, self.rate, 'high_shelf')
+            filters['high_pass'] = IIRfilter(0.0, 0.5, 130.0, self.rate, 'high_pass')
+            filters['peaking'] = IIRfilter(0.0, 1/np.sqrt(2), 500.0, self.rate, 'peaking')
+        elif value == "Fenton/Lee 2": # not yet implemented
+            filters['high_self'] = IIRfilter(4.0, 1/np.sqrt(2), 1500.0, self.rate, 'high_shelf')
+            filters['high_pass'] = IIRfilter(0.0, 0.5, 38.0, self.rate, 'high_pass')
+        elif value == "Dash et al.":
+            filters['high_pass'] = IIRfilter(0.0, 0.375, 149.0, self.rate, 'high_pass')
+            filters['peaking'] = IIRfilter(-2.93820927, 1.68878655, 1000.0, self.rate, 'peaking')
+        elif value == "DeMan":
+            filters['high_shelf_DeMan'] = IIRfilter(3.99984385397, 0.7071752369554193, 1681.9744509555319, self.rate, 'high_shelf_DeMan')
+            filters['high_pass_DeMan'] = IIRfilter(0.0, 0.5003270373253953, 38.13547087613982, self.rate, 'high_pass_DeMan')
+        elif value == "custom":
             pass
         else:
-            raise ValueError("Invalid filter class:", self._filter_class)
+            raise ValueError("Invalid filter class:", value)
+        self._filters = filters
+        self._filter_class = value
