@@ -64,6 +64,25 @@ lra = meter.loudness_range(data) # measure loudness range
 print(f"Loudness Range: {lra:.1f} LU")
 ```
 
+### True peak
+Measure the maximum true-peak level in dB TP, following [ITU-R BS.1770-4](https://www.itu.int/rec/R-REC-BS.1770) Annex 2.
+Unlike the largest sample value, the true peak includes peaks between samples, which can clip after resampling, lossy encoding or D/A conversion.
+Many delivery specifications (for example, [EBU R 128](https://tech.ebu.ch/publications/r128) and [Apple's podcast audio requirements](https://podcasters.apple.com/support/893-audio-requirements)) set a maximum true-peak level.
+```python
+import soundfile as sf
+import pyloudnorm as pyln
+
+data, rate = sf.read("test.wav") # load audio
+
+meter = pyln.Meter(rate) # create BS.1770 meter
+loudness = meter.integrated_loudness(data)
+normalized = pyln.normalize.loudness(data, loudness, -16.0)
+
+true_peak = meter.true_peak(normalized) # measure true peak
+if true_peak > -1.0:
+    print(f"True peak {true_peak:.1f} dB TP exceeds -1 dB TP; apply a limiter.")
+```
+
 ### Advanced operation
 A number of alternate weighting filters are available, as well as the ability to adjust the analysis block size. 
 Examples are shown below.

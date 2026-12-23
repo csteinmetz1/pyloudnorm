@@ -1,7 +1,14 @@
 import warnings
 import numpy as np
+import scipy.signal
 from . import util
 from .iirfilter import IIRfilter
+
+# Interpolation filter for 4x true-peak oversampling. This is the same
+# Kaiser-windowed design that scipy.signal.resample_poly(x, 4, 1) uses.
+_TRUE_PEAK_OVERSAMPLING = 4
+_TRUE_PEAK_FILTER = scipy.signal.firwin(81, 1.0 / _TRUE_PEAK_OVERSAMPLING, window=("kaiser", 5.0)) * _TRUE_PEAK_OVERSAMPLING
+_TRUE_PEAK_BLOCK = 2**16 # input frames processed at a time, to bound memory use
 
 class Meter(object):
     """ Meter object which defines how the meter operates
@@ -179,6 +186,54 @@ class Meter(object):
             # Restore original meter settings
             self.block_size = original_block_size
             self.overlap = original_overlap
+
+    def true_peak(self, data):
+        """ Measure the maximum true-peak level of a signal.
+
+        Follows the guidelines of ITU-R BS.1770-4 Annex 2: each channel is
+        oversampled by 4 with a low-pass interpolating filter, and the
+        largest absolute value of the oversampled signal is reported.
+        Unlike the largest sample value, this includes inter-sample peaks,
+        which can clip after resampling, lossy encoding or D/A conversion.
+        The measurement meets the true-peak tolerances of EBU Tech 3341
+        (test signals 15-23).
+
+        Input data must have shape (samples, ch) or (samples,) for mono audio.
+
+        Params
+        -------
+        data : ndarray
+            Input multichannel audio data.
+
+        Returns
+        -------
+        dBTP : float
+            Maximum true-peak level across all channels in dB TP.
+            Returns -inf for digital silence.
+        """
+        if not isinstance(data, np.ndarray):
+            raise ValueError("Data must be of type numpy.ndarray.")
+        if not np.issubdtype(data.dtype, np.floating):
+            raise ValueError("Data must be floating point.")
+        if data.ndim not in (1, 2) or data.shape[0] == 0:
+            raise ValueError("Data must have shape (samples,) or (samples, ch) with at least one sample.")
+
+        up = _TRUE_PEAK_OVERSAMPLING
+        # Number of earlier input samples that contribute to one output sample.
+        history = (len(_TRUE_PEAK_FILTER) - 1) // up
+        num_samples = data.shape[0]
+        peak = 0.0
+        for start in range(0, num_samples, _TRUE_PEAK_BLOCK):
+            stop = min(start + _TRUE_PEAK_BLOCK, num_samples)
+            first = max(start - history, 0)
+            oversampled = scipy.signal.upfirdn(_TRUE_PEAK_FILTER, data[first:stop], up=up, axis=0)
+            # Keep only the outputs that start in this block; the final block
+            # also keeps the filter tail after the last input sample.
+            end = None if stop == num_samples else up * (stop - first)
+            peak = np.maximum(peak, np.max(np.abs(oversampled[up * (start - first):end])))
+
+        with np.errstate(divide='ignore'):
+            return 20.0 * np.log10(peak)
 
     def _append_silence(self, data, silence_duration_sec):
         num_silence_samples = int(silence_duration_sec * self.rate)
