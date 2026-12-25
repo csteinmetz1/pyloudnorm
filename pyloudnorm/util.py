@@ -1,5 +1,12 @@
 import numpy as np
 
+def _validate_audio_dtype(data):
+    if not isinstance(data, np.ndarray):
+        raise ValueError("Data must be of type numpy.ndarray.")
+
+    if not np.issubdtype(data.dtype, np.floating):
+        raise ValueError("Data must be floating point.")
+
 def valid_audio(data, rate, block_size):
     """ Validate input audio data.
     
@@ -20,11 +27,7 @@ def valid_audio(data, rate, block_size):
         True if valid audio
         
     """
-    if not isinstance(data, np.ndarray):
-        raise ValueError("Data must be of type numpy.ndarray.")
-    
-    if not np.issubdtype(data.dtype, np.floating):
-        raise ValueError("Data must be floating point.")
+    _validate_audio_dtype(data)
 
     if data.ndim == 2 and data.shape[1] > 5:
         raise ValueError("Audio must have five channels or less.")

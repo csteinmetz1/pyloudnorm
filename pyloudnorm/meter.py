@@ -133,6 +133,9 @@ class Meter(object):
             Loudness Range measure in LU.
             Returns NaN if the signal is too quiet to compute LRA.
         """
+        # Padding with floating-point silence would otherwise disguise integer PCM.
+        util._validate_audio_dtype(data)
+
         # Save original meter settings to restore after LRA calculation
         original_block_size = self.block_size
         original_overlap = self.overlap
