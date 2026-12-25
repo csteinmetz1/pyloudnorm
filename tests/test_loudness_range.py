@@ -12,6 +12,7 @@ The LRA algorithm uses:
 - LRA = 95th percentile - 10th percentile of gated short-term loudness values
 """
 import numpy as np
+import pytest
 import pyloudnorm as pyln
 import soundfile as sf
 
@@ -175,3 +176,16 @@ def test_loudness_range_real_audio():
     assert lra < 30, f"LRA seems unreasonably high: {lra}"
 
 
+
+@pytest.mark.parametrize("channels", [1, 2])
+def test_loudness_range_rejects_integer_pcm(channels):
+    rate = 8000
+    # One PCM count is below the absolute loudness gate when scaled to full scale.
+    samples = np.where((np.arange(rate * 6) // 8) % 2, 1, -1).astype(np.int16)
+    if channels == 2:
+        samples = np.column_stack((samples, samples))
+    meter = pyln.Meter(rate)
+
+    assert np.isnan(meter.loudness_range(samples.astype(np.float64) / 32768))
+    with pytest.raises(ValueError, match="Data must be floating point"):
+        meter.loudness_range(samples)
