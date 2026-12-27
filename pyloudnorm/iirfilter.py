@@ -169,6 +169,13 @@ class IIRfilter(object):
         """
         return self.passband_gain * scipy.signal.lfilter(self.b, self.a, data)
 
+    def _filter_chunk(self, data, state):
+        """Carry the delay values of this biquad across consecutive chunks."""
+        if state is None:
+            state = np.zeros(2)
+        filtered, state = scipy.signal.lfilter(self.b, self.a, data, zi=state)
+        return self.passband_gain * filtered, state
+
     @property
     def a(self):
         return self.generate_coefficients()[1]
