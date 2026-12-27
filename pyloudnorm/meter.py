@@ -3,6 +3,11 @@ import numpy as np
 from . import util
 from .iirfilter import IIRfilter
 
+# Limit the input to each filter call to 2 MiB of float64 samples per
+# channel, unless a single integration block is longer.
+_CHUNK_SAMPLES = 2**18
+
+
 class Meter(object):
     """ Meter object which defines how the meter operates
 
@@ -51,19 +56,14 @@ class Meter(object):
         LUFS : float
             Integrated gated loudness of the input measured in dB LUFS.
         """
-        input_data = data.copy()
-        util.valid_audio(input_data, self.rate, self.block_size)
+        util.valid_audio(data, self.rate, self.block_size)
+        input_data = data
 
         if input_data.ndim == 1:
             input_data = np.reshape(input_data, (input_data.shape[0], 1))
 
         numChannels = input_data.shape[1]
         numSamples  = input_data.shape[0]
-
-        # Apply frequency weighting filters - account for the acoustic response of the head and auditory system
-        for (filter_class, filter_stage) in self._filters.items():
-            for ch in range(numChannels):
-                input_data[:,ch] = filter_stage.apply_filter(input_data[:,ch])
 
         G = [1.0, 1.0, 1.0, 1.41, 1.41] # channel gains
         T_g = self.block_size # 400 ms gating block standard
@@ -76,12 +76,8 @@ class Meter(object):
         j_range = np.arange(0, numBlocks) # indexed list of total blocks
         z = np.zeros(shape=(numChannels,numBlocks)) # instantiate array - trasponse of input
 
-        for i in range(numChannels): # iterate over input channels
-            for j in j_range: # iterate over total frames
-                l = int(T_g * (j * step    ) * self.rate) # lower bound of integration (in samples)
-                u = int(T_g * (j * step + 1) * self.rate) # upper bound of integration (in samples)
-                # caluate mean square of the filtered for each block (see eq. 1)
-                z[i,j] = (1.0 / (T_g * self.rate)) * np.sum(np.square(input_data[l:u,i]))
+        for i in range(numChannels):
+            self._block_energy(input_data[:, i], step, z[i])
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
@@ -111,6 +107,44 @@ class Meter(object):
             LUFS = -0.691 + 10.0 * np.log10(np.sum([G[i] * z_avg_gated[i] for i in range(numChannels)]))
 
         return LUFS
+
+    def _block_energy(self, channel, step, energy):
+        """Filter one channel and integrate overlapping blocks without copying the track."""
+        block_samples = self.block_size * self.rate
+        chunk_size = max(_CHUNK_SAMPLES, int(np.ceil(block_samples)))
+        stages = list(self._filters.values())
+        # User-defined filters may not support carrying state between chunks.
+        if any(type(stage) is not IIRfilter for stage in stages):
+            chunk_size = len(channel)
+
+        states = [None] * len(stages)
+        tail = np.empty(0, dtype=channel.dtype)
+        # Match np.arange's index type in window arithmetic, including when
+        # the caller supplied a single-precision overlap or block size.
+        j = np.intp(0)
+        for start in range(0, len(channel), chunk_size):
+            chunk = channel[start:start + chunk_size].copy()
+            for index, stage in enumerate(stages):
+                if chunk_size >= len(channel):
+                    chunk[:] = stage.apply_filter(chunk)
+                else:
+                    filtered, states[index] = stage._filter_chunk(chunk, states[index])
+                    chunk[:] = filtered
+
+            # Reuse the filtered overlap, never feed it through the filters twice.
+            offset = start - len(tail)
+            stop = start + len(chunk)
+            if tail.size:
+                chunk = np.concatenate((tail, chunk))
+            while j < len(energy):
+                lower = int(self.block_size * (j * step) * self.rate)
+                upper = int(self.block_size * (j * step + 1) * self.rate)
+                if upper > stop and stop < len(channel):
+                    tail = chunk[lower - offset:]
+                    break
+                samples = chunk[lower - offset:upper - offset]
+                energy[j] = (1.0 / block_samples) * np.sum(np.square(samples))
+                j += 1
 
     def loudness_range(self, data):
         """ Measure the loudness range of a signal.
