@@ -16,7 +16,8 @@ class Meter(object):
         Class of weighting filter used.
         - 'K-weighting'
         - 'Fenton/Lee 1'
-        - 'Fenton/Lee 2'
+        - 'Fenton/Lee 2' (currently uses the same filters as K-weighting;
+          the higher-order Fenton/Lee filter is not implemented)
         - 'Dash et al.'
         - 'DeMan'
     block_size : float

@@ -67,6 +67,11 @@ print(f"Loudness Range: {lra:.1f} LU")
 ### Advanced operation
 A number of alternate weighting filters are available, as well as the ability to adjust the analysis block size. 
 Examples are shown below.
+
+The `Fenton/Lee 2` option is currently a placeholder: it uses the same
+two weighting filters as `K-weighting`, not the higher-order filter
+described by Fenton and Lee.
+
 ```python
 import soundfile as sf
 import pyloudnorm as pyln
@@ -82,7 +87,7 @@ meter2 = pyln.Meter(rate, block_size=0.200)             # 200ms block size
 meter3 = pyln.Meter(rate)                               # BS.1770 meter
 meter4 = pyln.Meter(rate, filter_class="DeMan")         # fully compliant filters  
 meter5 = pyln.Meter(rate, filter_class="Fenton/Lee 1")  # low complexity improvement by Fenton and Lee
-meter6 = pyln.Meter(rate, filter_class="Fenton/Lee 2")  # higher complexity improvement by Fenton and Lee
+meter6 = pyln.Meter(rate, filter_class="Fenton/Lee 2")  # placeholder; same filters as K-weighting
 meter7 = pyln.Meter(rate, filter_class="Dash et al.")   # early modification option
 
 # create your own IIR filters
