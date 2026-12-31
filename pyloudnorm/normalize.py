@@ -20,6 +20,8 @@ def peak(data, target):
         Peak normalized output data.
     """
     # find the amplitude of the largest peak
+    if np.issubdtype(np.asarray(data).dtype, np.signedinteger):
+        data = np.asarray(data, dtype=np.float64)
     current_peak = np.max(np.abs(data))
 
     # calculate the gain needed to scale to the desired peak level
